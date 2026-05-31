@@ -1,0 +1,303 @@
+export default function MiniArcadeSoccer() {
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-green-900 to-green-700 flex flex-col items-center justify-center text-white p-6 overflow-hidden">
+      <h1 className="text-5xl font-black tracking-tight mb-2 text-center">
+        MINI ARCADE SOCCER
+      </h1>
+
+      <p className="text-green-100 mb-6 text-center max-w-xl">
+        Fast 1v1 soccer game inspired by arcade physics games. Jump, boost, and score before time runs out.
+      </p>
+
+      <Game />
+    </div>
+  )
+}
+
+import React, { useEffect, useRef, useState } from "react"
+
+function Game() {
+  const canvasRef = useRef(null)
+
+  const [score, setScore] = useState({ blue: 0, red: 0 })
+  const [timeLeft, setTimeLeft] = useState(60)
+  const keys = useRef({})
+
+  const gameRef = useRef({
+    blue: {
+      x: 180,
+      y: 300,
+      vx: 0,
+      vy: 0,
+      radius: 28,
+      color: "#3b82f6",
+      grounded: false,
+    },
+    red: {
+      x: 820,
+      y: 300,
+      vx: 0,
+      vy: 0,
+      radius: 28,
+      color: "#ef4444",
+      grounded: false,
+    },
+    ball: {
+      x: 500,
+      y: 220,
+      vx: 5,
+      vy: -2,
+      radius: 18,
+    },
+  })
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
+    return () => clearInterval(interval)
+  }, [])
+
+  useEffect(() => {
+    const down = (e) => {
+      keys.current[e.key.toLowerCase()] = true
+    }
+
+    const up = (e) => {
+      keys.current[e.key.toLowerCase()] = false
+    }
+
+    window.addEventListener("keydown", down)
+    window.addEventListener("keyup", up)
+
+    return () => {
+      window.removeEventListener("keydown", down)
+      window.removeEventListener("keyup", up)
+    }
+  }, [])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas.getContext("2d")
+
+    const gravity = 0.5
+    const floor = 520
+
+    const resetPositions = () => {
+      gameRef.current.blue.x = 180
+      gameRef.current.blue.y = 300
+      gameRef.current.blue.vx = 0
+      gameRef.current.blue.vy = 0
+
+      gameRef.current.red.x = 820
+      gameRef.current.red.y = 300
+      gameRef.current.red.vx = 0
+      gameRef.current.red.vy = 0
+
+      gameRef.current.ball.x = 500
+      gameRef.current.ball.y = 220
+      gameRef.current.ball.vx = (Math.random() - 0.5) * 8
+      gameRef.current.ball.vy = -6
+    }
+
+    const updatePlayer = (p, left, right, jump) => {
+      if (keys.current[left]) p.vx -= 0.7
+      if (keys.current[right]) p.vx += 0.7
+
+      if (keys.current[jump] && p.grounded) {
+        p.vy = -12
+        p.grounded = false
+      }
+
+      p.vx *= 0.93
+      p.vy += gravity
+
+      p.x += p.vx
+      p.y += p.vy
+
+      if (p.y + p.radius >= floor) {
+        p.y = floor - p.radius
+        p.vy = 0
+        p.grounded = true
+      }
+
+      if (p.x - p.radius < 0) p.x = p.radius
+      if (p.x + p.radius > 1000) p.x = 1000 - p.radius
+    }
+
+    const collide = (player, ball) => {
+      const dx = ball.x - player.x
+      const dy = ball.y - player.y
+      const dist = Math.sqrt(dx * dx + dy * dy)
+
+      if (dist < player.radius + ball.radius) {
+        const angle = Math.atan2(dy, dx)
+        const force = 12
+
+        ball.vx = Math.cos(angle) * force + player.vx * 0.6
+        ball.vy = Math.sin(angle) * force + player.vy * 0.6
+
+        const overlap = player.radius + ball.radius - dist
+        ball.x += Math.cos(angle) * overlap
+        ball.y += Math.sin(angle) * overlap
+      }
+    }
+
+    let animationFrame
+
+    const loop = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+      ctx.fillStyle = "#15803d"
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+      ctx.fillStyle = "rgba(255,255,255,0.2)"
+      ctx.fillRect(495, 0, 10, 600)
+
+      ctx.beginPath()
+      ctx.arc(500, 300, 90, 0, Math.PI * 2)
+      ctx.strokeStyle = "rgba(255,255,255,0.35)"
+      ctx.lineWidth = 4
+      ctx.stroke()
+
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(0, 390, 30, 130)
+      ctx.fillRect(970, 390, 30, 130)
+
+      updatePlayer(gameRef.current.blue, "a", "d", "w")
+      updatePlayer(gameRef.current.red, "arrowleft", "arrowright", "arrowup")
+
+      const ball = gameRef.current.ball
+      ball.vy += gravity
+
+      ball.x += ball.vx
+      ball.y += ball.vy
+
+      ball.vx *= 0.995
+      ball.vy *= 0.995
+
+      if (ball.y + ball.radius >= floor) {
+        ball.y = floor - ball.radius
+        ball.vy *= -0.8
+      }
+
+      if (ball.x - ball.radius <= 0) {
+        if (ball.y > 390) {
+          setScore((s) => ({ ...s, red: s.red + 1 }))
+          resetPositions()
+        } else {
+          ball.x = ball.radius
+          ball.vx *= -0.9
+        }
+      }
+
+      if (ball.x + ball.radius >= 1000) {
+        if (ball.y > 390) {
+          setScore((s) => ({ ...s, blue: s.blue + 1 }))
+          resetPositions()
+        } else {
+          ball.x = 1000 - ball.radius
+          ball.vx *= -0.9
+        }
+      }
+
+      if (ball.y - ball.radius <= 0) {
+        ball.y = ball.radius
+        ball.vy *= -0.9
+      }
+
+      collide(gameRef.current.blue, ball)
+      collide(gameRef.current.red, ball)
+
+      ;[gameRef.current.blue, gameRef.current.red].forEach((p) => {
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2)
+        ctx.fillStyle = p.color
+        ctx.fill()
+
+        ctx.beginPath()
+        ctx.arc(p.x - 8, p.y - 6, 4, 0, Math.PI * 2)
+        ctx.arc(p.x + 8, p.y - 6, 4, 0, Math.PI * 2)
+        ctx.fillStyle = "white"
+        ctx.fill()
+      })
+
+      ctx.beginPath()
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2)
+      ctx.fillStyle = "#ffffff"
+      ctx.fill()
+
+      ctx.beginPath()
+      ctx.arc(ball.x - 5, ball.y - 5, 3, 0, Math.PI * 2)
+      ctx.arc(ball.x + 5, ball.y + 5, 3, 0, Math.PI * 2)
+      ctx.fillStyle = "#111827"
+      ctx.fill()
+
+      animationFrame = requestAnimationFrame(loop)
+    }
+
+    loop()
+
+    return () => cancelAnimationFrame(animationFrame)
+  }, [])
+
+  return (
+    <div className="bg-black/20 border border-white/20 rounded-3xl p-5 shadow-2xl backdrop-blur-md">
+      <div className="flex justify-between items-center mb-4 text-xl font-bold">
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-4 rounded-full bg-blue-500"></div>
+          Blue: {score.blue}
+        </div>
+
+        <div className="text-yellow-300">⏱ {timeLeft}s</div>
+
+        <div className="flex items-center gap-2">
+          Red: {score.red}
+          <div className="w-4 h-4 rounded-full bg-red-500"></div>
+        </div>
+      </div>
+
+      <canvas
+        ref={canvasRef}
+        width={1000}
+        height={600}
+        className="rounded-2xl border-4 border-white/20 bg-green-800 w-full max-w-5xl"
+      />
+
+      <div className="grid md:grid-cols-2 gap-4 mt-5 text-sm text-green-100">
+        <div className="bg-white/10 rounded-2xl p-4">
+          <h2 className="font-bold text-lg mb-2">Blue Player</h2>
+          <p>A / D = Move</p>
+          <p>W = Jump</p>
+        </div>
+
+        <div className="bg-white/10 rounded-2xl p-4">
+          <h2 className="font-bold text-lg mb-2">Red Player</h2>
+          <p>← → = Move</p>
+          <p>↑ = Jump</p>
+        </div>
+      </div>
+
+      {timeLeft === 0 && (
+        <div className="mt-5 bg-black/50 border border-white/20 rounded-2xl p-5 text-center animate-pulse">
+          <h2 className="text-3xl font-black mb-2">MATCH OVER</h2>
+
+          <p className="text-xl">
+            {score.blue > score.red
+              ? "Blue Wins!"
+              : score.red > score.blue
+              ? "Red Wins!"
+              : "Draw Game!"}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
